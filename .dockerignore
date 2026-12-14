@@ -2,3 +2,4 @@
 *.local.json
 *.tar
 *.tar.gz
+.git
