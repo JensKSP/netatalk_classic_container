@@ -28,26 +28,28 @@ you can afford to lose for the first transfer.
 
 ## Build the image
 
-The [Dockerfile](../Dockerfile) builds the
-[OpenSLP fork](https://github.com/JensKSP/openslp/tree/fix_parallel_build)
-and the [Netatalk fork](https://github.com/JensKSP/Netatalk/tree/branch-netatalk-2-x-fixes)
-from moving branches. The Alpine base also floats. Build for the processor
-architecture of your NAS.
+The [Dockerfile](../Dockerfile) builds
+[Netatalk 2.4.10](https://github.com/Netatalk/netatalk/releases/tag/netatalk-2-4-10)
+and [OpenSLP](https://github.com/openslp-org/openslp/commit/1bc8dadd446ffca391422da6e924f1395c7008bc)
+on Alpine 3.25. It verifies the Netatalk archive by SHA-256, uses Meson
+with system OpenSSL and pins the OpenSLP source commit. The legacy 2.x
+line retains the AppleTalk, SLP and volume settings used by this project.
 
-> [!WARNING]
-> **Known build failure.** On current Alpine, GCC rejects the legacy
-> configure probe's implicit `int`. The resulting message is
-> `AFP 3.x support requires Large File Support.` Changing the NAS disk or
-> share size will not fix this. Later compilation also treats warnings about
-> pointer use after `realloc` and deprecated OpenSSL APIs as errors.
-> Stop here if the build fails and you have no compatible image.
-
-From the repository root on the build machine, run
+Build for the processor architecture of your NAS. From the repository root,
+run each command after the previous one succeeds.
 
 ```sh
-docker build -t netatalk_classic:latest . &&
-  docker save -o netatalk_classic.tar netatalk_classic:latest
+docker build -t netatalk_classic:latest .
+sh tests/smoke.sh
+docker save -o netatalk_classic.tar netatalk_classic:latest
 ```
+
+The [smoke test](../tests/smoke.sh) starts the services with a temporary
+account and a test folder inside a disposable container. It checks the
+account ID, generated volume entry, CNID daemon, AFP reply on loopback and
+the health signal before startup, during service and after AFP stops.
+Docker disables external networking for this test. Check AppleTalk, Bonjour,
+SLP and actual file transfers on your own isolated network.
 
 If you built directly on the NAS, skip the image transfer. Otherwise, in
 DSM's Docker package choose **Image → Add → From File** and select
@@ -173,9 +175,10 @@ NAS and resolve to the intended services. Try a direct AFP connection first.
    ```
 
 Look for `afpd` for file sharing, `atalkd` for AppleTalk, and the expected
-numeric UID. The [health check](../scripts/docker-healthcheck.sh) always
-exits successfully. The [startup script](../scripts/netatalk.sh) follows
-the log even if a service fails. Verify the share from a client.
+numeric UID. The [health check](../scripts/docker-healthcheck.sh) checks
+the master `afpd` process even for AppleTalk-only setups. A healthy process
+does not guarantee discovery, authentication or write access. Verify the
+share from a client.
 
 ## Connect from a Mac
 
@@ -201,7 +204,8 @@ the updated private copy. Reuse the data folder and verify the share again.
 
 | Symptom | Check |
 | --- | --- |
-| Build reports missing large file support | See [the compiler failure](#build-the-image). |
+| An old build reports missing large file support | Check that your [Dockerfile](../Dockerfile) uses Meson and the 2.4.10 release archive. The older fork's configure probe failed on newer compilers. |
+| `cnid_metad` exits with `setlimits` | Check the container's hard file descriptor limit. Netatalk needs at least 65,535 for the catalog service. |
 | Server missing in Chooser | Check Ethernet, host AppleTalk support, the interface in the value, zone and any existing router. Try the NAS IP on a TCP-capable client. |
 | IP works, Bonjour discovery fails | Check the [optional host sockets](#optional-bonjour-discovery) and the host Avahi service. |
 | Connection refused | Check the logs for an AFP startup error and another service occupying TCP 548. |

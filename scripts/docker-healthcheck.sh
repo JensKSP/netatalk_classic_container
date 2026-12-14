@@ -1,9 +1,9 @@
 #!/bin/sh
-# TODO
-#NUM_OF_SERVICES=2
-#[ -z ${AVAHI_DISABLE+x} ] && [ -f "/external/avahi/not-mounted" ] && NUM_OF_SERVICES=$(expr $NUM_OF_SERVICES + 1)
-#[ -z ${WSDD2_DISABLE+x} ] && NUM_OF_SERVICES=$(expr $NUM_OF_SERVICES + 1)
-#
-#[[ $(ps aux | grep '[0-9] [s]mbd \|/[w]sdd2\|[a]vahi-daemon: r\|[r]unsvdir' | wc -l) -ge "$NUM_OF_SERVICES" ]]
-#exit $?
-exit 0
+# AppleTalk-only configurations have no TCP listener to probe. Check the
+# master PID so neither an existing client session nor a zombie counts.
+[ -r /var/lock/afpd ] || exit 1
+read -r pid < /var/lock/afpd || exit 1
+ps -o pid,stat,comm | awk -v pid="$pid" '
+    $1 == pid && $2 !~ /^[ZX]/ && $3 == "afpd" { live = 1 }
+    END { exit !live }
+'
