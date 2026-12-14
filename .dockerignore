@@ -1,0 +1,4 @@
+# Local DSM configuration and exported images
+*.local.json
+*.tar
+*.tar.gz
