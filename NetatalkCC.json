@@ -4,55 +4,47 @@
    "cmd" : "/container/scripts/netatalk.sh",
    "cpu_priority" : 50,
    "enable_publish_all_ports" : false,
-   "enable_restart_policy" : true,
-   "enabled" : true,
+   "enable_restart_policy" : false,
+   "enabled" : false,
    "entrypoint_default" : "/container/scripts/entrypoint.sh",
    "env_variables" : [
       {
          "key" : "PATH",
          "value" : "/container/scripts:/opt/netatalk/sbin:/opt/netatalk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-      },	
-	  {
+      },
+      {
          "key" : "TIMEZONE",
          "value" : "Europe/Brussels"
       },
-	  {
+      {
          "key" : "ATALKZONE",
          "value" : "@bostonsp"
       },
-	  {
-         "key" : "ACCOUNT_bridge",
-         "value" : "bridge"
-      },
-	  {
-         "key" : "PASSWORD_bridge",
-         "value" : "!wAlker1"
-      },
-	  {
+      {
          "key" : "UID_bridge",
          "value" : "1027"
       },
-	  {
+      {
          "key" : "PRIMARY_GROUP_bridge",
          "value" : "users"
       },
-	  {
+      {
          "key" : "GROUPS_bridge",
          "value" : ""
       },
-	  {
+      {
          "key" : "ATALKD_INTERFACE_eth1",
          "value" : "eth1 -router -phase 2 -net 100-1000 -addr 100.128 -zone \"bostonsp\""
       },
-	  {
+      {
          "key" : "AFPD_INSTANCE_default",
          "value" : "- -transall -setuplog \"default log_info\" -uamlist uams_clrtxt.so,uams_dhx.so,uams_dhx2.so -maccodepage MAC_CENTRALEUROPE -nouservol -slp"
       },
-	  {
+      {
          "key" : "VOLUME_DEFAULT_OPTIONS",
          "value" : ":DEFAULT: options:upriv,usedots"
       },
-	  {
+      {
          "key" : "SHARE_CC",
          "value" : "/shares/CC \"CC\" allow:bridge rwlist:bridge adouble:v2 ea:auto options:usedots,limitsize volcharset:UTF8 volsizelimit:500"
       }

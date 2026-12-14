@@ -1,80 +1,65 @@
-FROM alpine AS netatalk_base
+FROM alpine:3.25 AS netatalk_base
 
 RUN apk add --no-cache db db-utils libgcrypt openssl zlib \
-	avahi linux-pam gnu-libiconv libtirpc rpcsvc-proto \
-	libintl cups krb5-libs acl shadow bash perl tzdata libldap
+    avahi linux-pam gnu-libiconv libtirpc rpcsvc-proto \
+    libintl cups krb5-libs acl shadow bash perl tzdata libldap
 
 FROM netatalk_base AS netatalk_build
 
-RUN apk add --no-cache make gcc git flex bison \
-	autoconf automake libtool pkgconfig \
-	linux-headers gdb file \
-	libc-dev db-dev libgcrypt-dev openssl-dev \
-	zlib-dev avahi-dev linux-pam-dev \
-	gnu-libiconv-dev rpcsvc-proto-dev libtirpc-dev \
-	cups-dev acl-dev krb5-dev openldap-dev
-
-RUN apk add --no-cache musl-dbg openssl-dbg
+RUN apk add --no-cache build-base git flex bison curl xz \
+    autoconf automake libtool pkgconfig meson ninja \
+    linux-headers file db-dev libgcrypt-dev openssl-dev \
+    zlib-dev avahi-dev linux-pam-dev \
+    gnu-libiconv-dev rpcsvc-proto-dev libtirpc-dev \
+    cups-dev acl-dev krb5-dev openldap-dev
 
 ENV PKG_CONFIG_PATH=/opt/netatalk/lib/pkgconfig
 ENV LDFLAGS="-L/opt/netatalk/lib -Wl,-rpath,/opt/netatalk/lib"
 ENV CPPFLAGS="-I/opt/netatalk/include -I/usr/include/tirpc"
-# ENV CFLAGS="-g"
 
-RUN mkdir -p /usr/src/openslp \
-&& cd /usr/src/openslp \
-&& git clone --progress --depth 1 \
-#	https://github.com/openslp-org/openslp.git . -b master \
-	https://github.com/JensKSP/openslp.git . -b fix_parallel_build
+WORKDIR /usr/src/openslp
+RUN git init -q \
+    && git fetch --depth 1 https://github.com/openslp-org/openslp.git 1bc8dadd446ffca391422da6e924f1395c7008bc \
+    && git checkout --detach FETCH_HEAD \
+    && cd openslp && ./autogen.sh \
+    && mkdir ../build && cd ../build \
+    && ../openslp/configure --enable-slpv2-security --prefix=/opt/netatalk \
+    && make -j"$(nproc)" && make install
 
-RUN cd /usr/src/openslp/openslp && ./autogen.sh \
-	&& mkdir ../build && cd ../build && ../openslp/configure \
-		--enable-slpv2-security --prefix=/opt/netatalk \
-	&& make -j$(nproc) && make install
+WORKDIR /usr/src/netatalk-code
+RUN curl -fsSL --retry 3 -o netatalk.tar.xz \
+        https://github.com/Netatalk/netatalk/releases/download/netatalk-2-4-10/netatalk-2.4.10.tar.xz \
+    && echo 'ab83a5e66e4b1c55c962a31811569dc0a994441c24449ce5a3f00497a8e26292  netatalk.tar.xz' | sha256sum -c - \
+    && tar -xJf netatalk.tar.xz --strip-components=1
 
-RUN mkdir -p /usr/src/netatalk-code \
-&& cd /usr/src/netatalk-code \
-&& git clone --progress --depth 1 \
-# https://github.com/rdmark/Netatalk-2.x.git . -b branch-netatalk-2-x \
-https://github.com/JensKSP/Netatalk.git . -b branch-netatalk-2-x-fixes
-
-RUN cd /usr/src/netatalk-code \
-	&& ./bootstrap \
-	&& ./configure --prefix=/opt/netatalk \
-		--enable-ddp \
-		--enable-srvloc \
-		--enable-a2boot \
-		--enable-timelord \
-		--enable-systemd \
-		--enable-cups \	
-		--with-shadow \
-		--enable-overwrite \
-		--enable-dropkludge \
-		--enable-logfile \
-		--enable-krb4-uam \
-		--enable-krbV-uam \
-		--with-acls \
-		--enable-force-uidgid \
-		--enable-quota \
-		--disable-shell-check \
-	&& make -j$(nproc) \
-	&& make install && find /opt
+# The 2.x service scripts read afpd.conf and AppleVolumes.default from this prefix.
+RUN meson setup build --prefix=/opt/netatalk --buildtype=release \
+        -Dwith-pkgconfdir-path=/opt/netatalk/etc/netatalk \
+        -Dwith-embedded-ssl=false \
+        -Dwith-ddp=true -Dwith-srvloc-path=/opt/netatalk \
+        -Dwith-init-style=none -Dwith-shell-check=false \
+        -Dwith-cracklib=false -Dwith-tcp-wrappers=false \
+    && meson compile -C build && meson install -C build
 
 FROM netatalk_base AS netatalk
+# afpd links to the DNS-SD compatibility library. The SLP startup script uses netstat -i.
+RUN apk add --no-cache avahi-compat-libdns_sd net-tools
 COPY --from=netatalk_build /opt/netatalk /opt/netatalk
 
 COPY ./etc/netatalk /opt/netatalk/etc/netatalk
 ENV PATH="/container/scripts:/opt/netatalk/sbin:/opt/netatalk/bin:${PATH}"
 
-RUN find /opt && touch /var/log/messages \
-	&& afppasswd -c
+RUN touch /var/log/messages \
+    && cp /opt/netatalk/etc/pam.d/netatalk /etc/pam.d/netatalk \
+    && afpd -V \
+    && afppasswd -c
 
 COPY ./scripts /container/scripts
 RUN find /container/scripts -type f -exec chmod +x {} \;
 
 CMD [ "/container/scripts/netatalk.sh" ]
 
-HEALTHCHECK CMD ["/container/scripts/docker-healthcheck.sh"]
+HEALTHCHECK --start-period=60s CMD ["/container/scripts/docker-healthcheck.sh"]
 ENTRYPOINT ["/container/scripts/entrypoint.sh"]
 
 EXPOSE 201
